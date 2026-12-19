@@ -1,4 +1,5 @@
-from tkinter import ttk, filedialog, Label, Frame, W, Entry, E, Canvas, NW
+from tkinter import ttk, filedialog, Label, Frame, W, Entry, E, Canvas, NW, messagebox
+import os.path
 from PIL import Image as PILImage,ImageTk
 import tkinter as tk
 import yaml
@@ -32,6 +33,11 @@ class GUI(tk.Tk):
 
         #brings page to front
     def show_frame(self, page):
+        if page == "Edit":
+            missing = [n for n, p in (("YAML", self.yamlPath), ("TMAP", self.tmapPath), ("PGM", self.mapPath)) if not p or not os.path.isfile(p)]
+            if missing:
+                messagebox.showerror("Missing Files", f"Please select valid {', '.join(missing)} file(s) before generating.")
+                return
         #shows page
         frame = self.frames[page]
         #bring frame to top
@@ -45,13 +51,13 @@ class StartPage(tk.Frame):
         tk.Frame.__init__(self, parent)
         self.mainGUI = controller
         #inserted text label for each file selection
-        YAML =Label(self, width= 20, text = "Insert YAML File Path")
-        TMAP=Label(self, width= 20, text ="Insert TMAP File Path")
-        Map =Label(self, width= 20, text = "Insert Map File Path")
+        self.YAML_label = Label(self, width= 20, text = "Insert YAML File Path")
+        self.TMAP_label = Label(self, width= 20, text ="Insert TMAP File Path")
+        self.Map_label = Label(self, width= 20, text = "Insert Map File Path")
         #positioning of labels
-        YAML.grid(row=3, column=0)
-        TMAP.grid(row=3, column=2)
-        Map.grid(row=3, column=4)  
+        self.YAML_label.grid(row=3, column=0)
+        self.TMAP_label.grid(row=3, column=2)
+        self.Map_label.grid(row=3, column=4)  
         #declaring buttons for opening files
         YAMLButton = ttk.Button(self, text= "Open YAML File", command =self.YAML)
         TMAPButton = ttk.Button(self, text= "Open TMAP File", command =self.TMAP)
@@ -68,42 +74,39 @@ class StartPage(tk.Frame):
          #sets file type
         self.yamlfilename = filedialog.askopenfilename(title = "Select File",filetypes =[('YAML Files', '*.yaml')])
 
-        #if user clicks on open file and then does not select path this will display
+        #if user clicks on open file and then does not select path, keep previous selection
         if(self.yamlfilename == ""):
-            self.yamlfilename = "/Insert Map File Path"
+            return
         #sets variable for yaml path for use in file
         self.mainGUI.yamlPath = self.yamlfilename
         #displays chosen file path
-        YAMLP=Label(self, width= 20, text =self.mainGUI.yamlPath.split("/")[-1])
-        YAMLP.grid(row=3, column=0) 
+        self.YAML_label.config(text = os.path.basename(self.mainGUI.yamlPath))
 
      #selecting map file
      def Map(self):
          #sets file type
         self.mapfilename = filedialog.askopenfilename(title = "Select File", filetypes =[('PGM Files', '*.pgm')])
 
-        #if user clicks on open file and then does not select path this will display
+        #if user clicks on open file and then does not select path, keep previous selection
         if(self.mapfilename == ""):
-           self.mapfilename = "/Insert Map File Path"
+            return
 
         #sets variable for map path for use in file
         self.mainGUI.mapPath = self.mapfilename
         #displays chosen file path
-        MapP=Label(self, width= 20, text =self.mainGUI.mapPath.split("/")[-1])
-        MapP.grid(row=3, column=4)
+        self.Map_label.config(text = os.path.basename(self.mainGUI.mapPath))
         
     #selecting tmap file
      def TMAP(self):
          #sets file type
         self.tmapfilename = filedialog.askopenfilename(title = "Select A File", filetypes =[('TMAP Files', '*.tmap'),('YAML Files', '*.yaml')])
-        #if user clicks on open file and then does not select path this will display
+        #if user clicks on open file and then does not select path, keep previous selection
         if(self.tmapfilename == ""):
-            self.tmapfilename = "/Insert TMAP File Path"
+            return
         #sets variable for map path for use in file
         self.mainGUI.tmapPath = self.tmapfilename
         #displays chosen file path
-        TMAPp=Label(self, width= 20, text = self.mainGUI.tmapPath.split("/")[-1])
-        TMAPp.grid(row=3, column=2)
+        self.TMAP_label.config(text = os.path.basename(self.mainGUI.tmapPath))
 
      def onShow(self):
          return
@@ -225,11 +228,18 @@ class EditingPage(tk.Frame):
         #Opening the Yaml File to Print out the Contents
     def readYaml(self, filename):
         #opens file
-        with open(filename) as fileReader:
+        with open(filename, encoding='utf-8') as fileReader:
             #reads file into array
-            node_coords = yaml.load(fileReader, Loader=yaml.FullLoader)
+            node_coords = yaml.safe_load(fileReader)
             #returns file
             return (node_coords)  
+
+    def _make_edge_template(self, map_name=""):
+        for entry in self.nodeList:
+            edges = entry.get("node", {}).get("edges") or []
+            if edges:
+                return copy.deepcopy(edges[0])
+        return {"action": "move_base", "edge_id": "", "inflation_radius": 0.0, "map_2d": map_name, "node": "", "recovery_behaviours_config": "", "top_vel": 0.55}
 
     def addNodeClick(self):
         #sets command type for getxy function
@@ -257,7 +267,7 @@ class EditingPage(tk.Frame):
 
     def getxy(self, event):  
         #scales x,y into map scale
-        x, y = ((event.x*self.SCALE)*0.05) + self.ORIGIN[0], (self.height*0.05) - (((event.y*self.SCALE)*0.05) - self.ORIGIN[1])
+        x, y = ((event.x*self.SCALE)*self.resolution) + self.ORIGIN[0], (self.height - event.y*self.SCALE)*self.resolution + self.ORIGIN[1]
         #based on type varible executes corrosponding command
         if self.type == 1:
             self.addNodeClickPlace(x, y)
@@ -276,7 +286,7 @@ class EditingPage(tk.Frame):
 
     def getxy2(self, event):   
         #scales x,y into map scale
-        x, y = ((event.x*self.SCALE)*0.05) + self.ORIGIN[0], (self.height*0.05) - (((event.y*self.SCALE)*0.05) - self.ORIGIN[1])
+        x, y = ((event.x*self.SCALE)*self.resolution) + self.ORIGIN[0], (self.height - event.y*self.SCALE)*self.resolution + self.ORIGIN[1]
         if self.type == 3:
             #sets second x and y variable
             self.pathx2, self.pathy2 = x,y 
@@ -302,8 +312,9 @@ class EditingPage(tk.Frame):
         #More attributes can be changed but I've started with node definition, name, x and y
         newNode["meta"]["node"] = "WayPoint"+str(newNumber)
         newNode["node"]["name"] = "WayPoint"+str(newNumber)
-        newNode["node"]["pose"]["position"]["x"] = newX
-        newNode["node"]["pose"]["position"]["y"] = newY
+        newNode["node"]["pose"]["position"]["x"] = float(newX)
+        newNode["node"]["pose"]["position"]["y"] = float(newY)
+        newNode["node"]["edges"] = []
     
         #Appends new node to rest of the file then dumps into file
         self.nodeList.append(newNode)
@@ -319,8 +330,12 @@ class EditingPage(tk.Frame):
         #searches array for coords inside of bounds
         for i in range(len(self.nodeList)): 
             if float(self.nodeList[i]["node"]["pose"]["position"]["y"])<yUpper and float(self.nodeList[i]["node"]["pose"]["position"]["y"]) > yLower and float(self.nodeList[i]["node"]["pose"]["position"]["x"])<xUpper and float(self.nodeList[i]["node"]["pose"]["position"]["x"]) > xLower:
-                #deletes node
+                #deletes node and any edges pointing to it
+                target = self.nodeList[i]["meta"]["node"]
                 del(self.nodeList[i])
+                for entry in self.nodeList:
+                    edges = entry["node"].get("edges") or []
+                    entry["node"]["edges"] = [edge for edge in edges if edge.get("node") != target]
                 break
         #reloads image canvas
         self.canvas.destroy()
@@ -338,6 +353,8 @@ class EditingPage(tk.Frame):
         y2Upper = y2+1
         y2Lower = y2-1
 
+        startNode = None
+        endNode = None
         #searches array for coords inside of bounds
         for i in range(len(self.nodeList)): 
             if float(self.nodeList[i]["node"]["pose"]["position"]["y"])<y1Upper and float(self.nodeList[i]["node"]["pose"]["position"]["y"]) > y1Lower and float(self.nodeList[i]["node"]["pose"]["position"]["x"])<x1Upper and float(self.nodeList[i]["node"]["pose"]["position"]["x"]) > x1Lower:
@@ -346,17 +363,21 @@ class EditingPage(tk.Frame):
         for i in range(len(self.nodeList)): 
             if float(self.nodeList[i]["node"]["pose"]["position"]["y"])<y2Upper and float(self.nodeList[i]["node"]["pose"]["position"]["y"]) > y2Lower and float(self.nodeList[i]["node"]["pose"]["position"]["x"])<x2Upper and float(self.nodeList[i]["node"]["pose"]["position"]["x"]) > x2Lower:
                 endNode = self.nodeList[i]["node"]["name"]
+        if startNode is None or endNode is None or startNode == endNode:
+            self.canvas.destroy()
+            self.loadImage()
+            return
         #creates copy of path section
-        newPath = copy.deepcopy(self.nodeList[1]["node"]["edges"][0])
-        #inserts name of start node
-        newPath["node"] = startNode
+        newPath = self._make_edge_template()
+        #inserts name of destination node
+        newPath["node"] = endNode
         #adds path name to it 
         newPath["edge_id"] = startNode + "_" + endNode
 
         #finds start path node info and appends new path
         for index in range(len(self.nodeList)):
             if startNode == self.nodeList[index]["meta"]["node"]:
-                self.nodeList[index]["node"]["edges"].append(newPath)
+                self.nodeList[index]["node"].setdefault("edges", []).append(newPath)
                 break
         #destroys and reloads canvas
         self.canvas.destroy()
@@ -373,6 +394,8 @@ class EditingPage(tk.Frame):
         x2Lower = x2-1
         y2Upper = y2+1
         y2Lower = y2-1
+        startNode = None
+        endNode = None
         #searches array for coords inside of bounds
         for i in range(len(self.nodeList)): 
             if float(self.nodeList[i]["node"]["pose"]["position"]["y"])<y1Upper and float(self.nodeList[i]["node"]["pose"]["position"]["y"]) > y1Lower and float(self.nodeList[i]["node"]["pose"]["position"]["x"])<x1Upper and float(self.nodeList[i]["node"]["pose"]["position"]["x"]) > x1Lower:
@@ -381,31 +404,25 @@ class EditingPage(tk.Frame):
         for i in range(len(self.nodeList)): 
             if float(self.nodeList[i]["node"]["pose"]["position"]["y"])<y2Upper and float(self.nodeList[i]["node"]["pose"]["position"]["y"]) > y2Lower and float(self.nodeList[i]["node"]["pose"]["position"]["x"])<x2Upper and float(self.nodeList[i]["node"]["pose"]["position"]["x"]) > x2Lower:
                 endNode = self.nodeList[i]["node"]["name"]
-        #creates both combinations of each path
-        searchPath = startNode + "_" + endNode  
-        searchPath2 = endNode + "_" + startNode  
-
-        #searches for path combinations
-        for i in range(len(self.nodeList)):     
-            for j in range(len(self.nodeList[i]["node"]["edges"])):
-                if self.nodeList[i]["node"]["edges"][j]["edge_id"] == searchPath:
-                    #deletes path if found
-                    del(self.nodeList[i]["node"]["edges"][j])
-                    break
-        for i in range(len(self.nodeList)):     
-            for j in range(len(self.nodeList[i]["node"]["edges"])):
-                if self.nodeList[i]["node"]["edges"][j]["edge_id"] == searchPath2:
-                    #deletes path if found
-                    del(self.nodeList[i]["node"]["edges"][j])
-                    break
+        if startNode is not None and endNode is not None:
+            #creates both combinations of each path
+            targets = {startNode + "_" + endNode, endNode + "_" + startNode}
+            #searches for path combinations
+            for i in range(len(self.nodeList)):
+                edges = self.nodeList[i]["node"].get("edges") or []
+                self.nodeList[i]["node"]["edges"] = [edge for edge in edges if edge.get("edge_id") not in targets]
         #destroys canvas then reloads
         self.canvas.destroy()
         self.loadImage()
                     
     def addNode(self):
         #Get User Input
-        newX = self.XEntry.get()
-        newY = self.YEntry.get()
+        try:
+            newX = float(self.XEntry.get())
+            newY = float(self.YEntry.get())
+        except ValueError:
+            messagebox.showerror("Invalid Coordinates", "Please enter numeric X and Y coordinates.")
+            return
 
         #Gets File, Takes a Node to be Used as a Template for our New Node
         #nodeList = self.readYaml(self.mainGUI.tmapPath)
@@ -416,8 +433,9 @@ class EditingPage(tk.Frame):
         #More attributes can be changed but I've started with node definition, name, x and y
         newNode["meta"]["node"] = "WayPoint"+str(newNumber)
         newNode["node"]["name"] = "WayPoint"+str(newNumber)
-        newNode["node"]["pose"]["position"]["x"] = newX
-        newNode["node"]["pose"]["position"]["y"] = newY
+        newNode["node"]["pose"]["position"]["x"] = float(newX)
+        newNode["node"]["pose"]["position"]["y"] = float(newY)
+        newNode["node"]["edges"] = []
     
         #Appends new node to rest of the file then dumps into file
         self.nodeList.append(newNode)
@@ -428,8 +446,12 @@ class EditingPage(tk.Frame):
     def nodeEdit(self):
         #nodeList = self.readYaml(self.mainGUI.tmapPath)
         nodeName = self.nodeNameEntry.get()
-        newX = self.XEntry.get()
-        newY = self.YEntry.get()
+        try:
+            newX = float(self.XEntry.get())
+            newY = float(self.YEntry.get())
+        except ValueError:
+            messagebox.showerror("Invalid Coordinates", "Please enter numeric X and Y coordinates.")
+            return
     
         #Searches from the First to the Last Node
         for index in range(len(self.nodeList)):     
@@ -440,7 +462,8 @@ class EditingPage(tk.Frame):
               self.nodeList[index]["node"]["pose"]["position"]["y"] = newY  
               #destroys canvas then reloads
               self.canvas.destroy()
-              self.loadImage()  
+              self.loadImage()
+              break
 
     def nodeDelete(self):
         #nodeList = self.readYaml(self.mainGUI.tmapPath)
@@ -449,8 +472,11 @@ class EditingPage(tk.Frame):
         for index in range(len(self.nodeList)):      
         #If the Node Matches with the Inputted Node
           if self.nodeList[index]["meta"]["node"] == nodeName:
-              #Deletes Node
+              #Deletes Node and any edges pointing to it
               del(self.nodeList[index])
+              for entry in self.nodeList:
+                  edges = entry["node"].get("edges") or []
+                  entry["node"]["edges"] = [edge for edge in edges if edge.get("node") != nodeName]
               break
         #destroys canvas then reloads
         self.canvas.destroy()
@@ -459,61 +485,64 @@ class EditingPage(tk.Frame):
     def pathAdd(self):
         pathStart = self.pathStartEntry.get()
         pathEnd = self.pathEndEntry.get()
-        newPath = copy.deepcopy(self.nodeList[1]["node"]["edges"][0])
+        names = {entry["meta"]["node"] for entry in self.nodeList}
+        if pathStart not in names or pathEnd not in names:
+            messagebox.showerror("Invalid Node", "Both start and destination nodes must exist.")
+            return
+        newPath = self._make_edge_template()
         newPath["edge_id"] = pathStart + "_" + pathEnd
-        newPath["node"] = pathStart
+        newPath["node"] = pathEnd
 
         for index in range(len(self.nodeList)):
-            if pathEnd == self.nodeList[index]["meta"]["node"]:
-                self.nodeList[index]["node"]["edges"].append(newPath)
-                #stream = open(self.mainGUI.tmapPath, 'w')   
-                #yaml.dump(self.nodeList, stream) 
-                #stream.close()
+            if pathStart == self.nodeList[index]["meta"]["node"]:
+                self.nodeList[index]["node"].setdefault("edges", []).append(newPath)
                 self.canvas.destroy()
                 self.loadImage()
+                break
 
     def pathDelete(self):
         #nodeList = self.readYaml(self.mainGUI.tmapPath)
         pathStart = self.pathStartEntry.get()
         pathEnd = self.pathEndEntry.get()
-        searchPath = pathStart + "_" + pathEnd 
-        searchPath2 = pathEnd + "_" + pathStart
-        for i in range(len(self.nodeList)):     
-            for j in range(len(self.nodeList[i]["node"]["edges"])):
-                if self.nodeList[i]["node"]["edges"][j]["edge_id"] == searchPath:
-                    del(self.nodeList[i]["node"]["edges"][j])
-                    break
-        for i in range(len(self.nodeList)):     
-            for j in range(len(self.nodeList[i]["node"]["edges"])):
-                if self.nodeList[i]["node"]["edges"][j]["edge_id"] == searchPath2:
-                    del(self.nodeList[i]["node"]["edges"][j])
-                    break
+        targets = {pathStart + "_" + pathEnd, pathEnd + "_" + pathStart}
+        for i in range(len(self.nodeList)):
+            edges = self.nodeList[i]["node"].get("edges") or []
+            self.nodeList[i]["node"]["edges"] = [edge for edge in edges if edge.get("edge_id") not in targets]
         self.canvas.destroy()
         self.loadImage()
 
 
 
     def mapSave(self):
-        stream = open(self.mainGUI.tmapPath, 'w')   
-        yaml.dump(self.nodeList, stream) 
-        stream.close()
+        with open(self.mainGUI.tmapPath, 'w', encoding='utf-8') as stream:
+            yaml.safe_dump(self.nodeList, stream)
 
     def scale(self):
         #sets scale to user entry
-        self.SCALE = float(self.scaleEntry.get())
-        if self.SCALE == None:
+        raw = self.scaleEntry.get().strip()
+        if not raw:
             self.SCALE = 3
+        else:
+            try:
+                value = float(raw)
+            except ValueError:
+                messagebox.showerror("Invalid Scale", "Please enter a positive number for scale.")
+                return
+            if value <= 0:
+                messagebox.showerror("Invalid Scale", "Scale must be greater than zero.")
+                return
+            self.SCALE = value
         #destroys canvas then reloads
         self.canvas.destroy()
         self.loadImage()
               
     def nodeNumber(self, filename):
         #searches all "WayPoint" data and takes the numbers from the ends of those strings
-        numbers = [int(node["meta"]["node"][8:]) for node in self.nodeList]
+        numbers = [int(node["meta"]["node"][8:]) for node in self.nodeList if node["meta"]["node"].startswith("WayPoint") and node["meta"]["node"][8:].isdigit()]
         #puts numbers in order
         numbers.sort()
         #returns the next number in sequence
-        return numbers[-1] + 1
+        return numbers[-1] + 1 if numbers else 1
 
     def nodeCoords(self):
         #returns all nodes that exist in file
@@ -524,9 +553,11 @@ class EditingPage(tk.Frame):
         paths = []
         #searches for paths breaks them in two for each side of path
         for i in range(len(self.nodeList)):     
-            for j in range(len(self.nodeList[i]["node"]["edges"])):
-                path = self.nodeList[i]["node"]["edges"][j]["edge_id"]
-                paths.append([[path[:path.index("_")]], [path[path.index("_")+1:]]])
+            source = self.nodeList[i]["meta"]["node"]
+            for edge in self.nodeList[i]["node"].get("edges") or []:
+                dest = edge.get("node")
+                if dest:
+                    paths.append([[source], [dest]])
         #returns paths
         return paths
 
@@ -561,7 +592,7 @@ class EditingPage(tk.Frame):
             #if point exists
             if(point[0] != "" or point[1] != ""):
                 #send coords and waypoint name to draw point
-                self.draw_point(float(point[0]), float(point[1]), point[2][8:])
+                self.draw_point(float(point[0]), float(point[1]), point[2].removeprefix("WayPoint"))
 
 
     def loadImage(self):
@@ -570,29 +601,24 @@ class EditingPage(tk.Frame):
         #places canvas on grid
         self.canvas.grid(row = 1, column=1)  
         #resize images to scale factor
-        image2=self.im.resize((int(self.width/self.SCALE),int(self.height/self.SCALE)),PILImage.ANTIALIAS)
+        image2=self.im.resize((max(1,int(self.width/self.SCALE)),max(1,int(self.height/self.SCALE))),PILImage.Resampling.LANCZOS)
         #makes image a tk object
-        picture=ImageTk.PhotoImage(image2)
-        #image reference so it can be called
-        label = Label(image=picture)
-        label.image = picture # keep a reference!
-        label.grid(row = 1, column=1)
-        label.grid_forget()
+        self.picture=ImageTk.PhotoImage(image2)
         #puts image in canvas
-        self.canvas.create_image(0,0, anchor=NW, image=picture) 
+        self.canvas.create_image(0,0, anchor=NW, image=self.picture) 
         #calls the drawing of points
         self.drawingWayPoints()
 
     def draw_line(self, a, b):
         #scales coords to map
-        newAX, newAY =  (((float(a[0])-float(self.ORIGIN[0]))/self.scale)/self.SCALE), (self.height/self.SCALE)- (((float(a[1])-float(self.ORIGIN[1]))/self.scale)/self.SCALE)
-        newBX, newBY =  (((float(b[0])-float(self.ORIGIN[0]))/self.scale)/self.SCALE), (self.height/self.SCALE)- (((float(b[1])-float(self.ORIGIN[1]))/self.scale)/self.SCALE)
+        newAX, newAY =  (((float(a[0])-float(self.ORIGIN[0]))/self.resolution)/self.SCALE), (self.height/self.SCALE)- (((float(a[1])-float(self.ORIGIN[1]))/self.resolution)/self.SCALE)
+        newBX, newBY =  (((float(b[0])-float(self.ORIGIN[0]))/self.resolution)/self.SCALE), (self.height/self.SCALE)- (((float(b[1])-float(self.ORIGIN[1]))/self.resolution)/self.SCALE)
         #creates lines between scaled coords
         self.canvas.create_line(newAX, newAY, newBX, newBY)
 
     def draw_point(self, x, y, label):
         #scales coords to map
-        newX, newY =  (((x - self.ORIGIN[0])/self.scale)/self.SCALE), (self.height/self.SCALE)- (((y - self.ORIGIN[1])/self.scale)/self.SCALE)
+        newX, newY =  (((x - self.ORIGIN[0])/self.resolution)/self.SCALE), (self.height/self.SCALE)- (((y - self.ORIGIN[1])/self.resolution)/self.SCALE)
         #sets radius of point circle
         radius = 7.5
         #creates circle
@@ -607,9 +633,9 @@ class EditingPage(tk.Frame):
         #yaml file
         self.yamlFile = self.readYaml(self.mainGUI.yamlPath)
         #resolution from yaml file
-        self.scale = float(self.yamlFile["resolution"])
+        self.resolution = float(self.yamlFile["resolution"])
         #origin from yaml file
-        self.ORIGIN = (self.yamlFile["origin"][0], self.yamlFile["origin"][1])
+        self.ORIGIN = (float(self.yamlFile["origin"][0]), float(self.yamlFile["origin"][1]))
         #image opened from user selected path
         self.im = PILImage.open(self.mainGUI.mapPath)
         #width and size of image
@@ -625,6 +651,10 @@ class EditingPage(tk.Frame):
 
 
 #sets instance of GUI
-app = GUI()
-#main loops GUI instance
-app.mainloop()
+def run():
+    app = GUI()
+    #main loops GUI instance
+    app.mainloop()
+
+if __name__ == "__main__":
+    run()

@@ -6,9 +6,20 @@ from tkinter import Canvas, Tk, NW, mainloop
  
 #Opening the Yaml File to Print out the Contents
 def readYaml(filename):
-    with open(filename) as fileReader:
-        node_coords = yaml.load(fileReader, Loader=yaml.FullLoader)
+    with open(filename, encoding='utf-8') as fileReader:
+        node_coords = yaml.safe_load(fileReader)
         return (node_coords)
+
+def writeYaml(filename, data):
+    with open(filename, 'w', encoding='utf-8') as stream:
+        yaml.safe_dump(data, stream)
+
+def _make_edge_template(nodeList, map_name=""):
+    for entry in nodeList:
+        edges = entry.get("node", {}).get("edges") or []
+        if edges:
+            return copy.deepcopy(edges[0])
+    return {"action": "move_base", "edge_id": "", "inflation_radius": 0.0, "map_2d": map_name, "node": "", "recovery_behaviours_config": "", "top_vel": 0.55}
 
 #Name all Nodes
 def nodeNames(filename):
@@ -27,11 +38,11 @@ def nodeCoords(filename):
 def nodeNumber(filename):
     data = readYaml(filename)
     #searches all "WayPoint" data and takes the numbers from the ends of those strings
-    numbers = [int(node["meta"]["node"][8:]) for node in data]
+    numbers = [int(node["meta"]["node"][8:]) for node in data if node["meta"]["node"].startswith("WayPoint") and node["meta"]["node"][8:].isdigit()]
     #puts numbers in order
     numbers.sort()
     #returns the next number in sequence
-    return numbers[-1] + 1
+    return numbers[-1] + 1 if numbers else 1
 
 #Editing Existing Node Data in the Yaml File
 def editNode(filename):
@@ -41,11 +52,11 @@ def editNode(filename):
     nodeName = input("Enter node: \n")
     while True:
         try:
-            newX = int(input("enter new x value: \n"))
-            newY = int (input("enter new y value: \n"))
+            newX = float(input("enter new x value: \n"))
+            newY = float(input("enter new y value: \n"))
             break
-        except:
-            print("Please enter a integer values to add a new node!")
+        except ValueError:
+            print("Please enter numeric values to edit a node!")
     
     #Searches from the First to the Last Node
     for index in range(len(nodeList)):     
@@ -56,24 +67,21 @@ def editNode(filename):
           nodeList[index]["node"]["pose"]["position"]["y"] = newY
           print(nodeList[index]["node"]["pose"]["position"])
           
-          #Opens "write" Stream 
-          stream = open(filename, 'w')
-          #Dumps New Yaml Data into File
-          yaml.dump(nodeList, stream)   
+          #Writes New Yaml Data into File
+          writeYaml(filename, nodeList)
           break
 #Deleting Nodes
 def deleteNode(filename):
     nodeList = readYaml(filename)
     print("Choose a node to delete")
     nodeName = input("Enter node: \n")
-    #Searches from the First to the Last Node
-    for index in range(len(nodeList)):      
-    #If the Node Matches with the Inputted Node
-      if nodeList[index]["meta"]["node"] == nodeName:
-          #Deletes Node
-          del(nodeList[index])
-          stream = open(filename, 'w')   
-          yaml.dump(nodeList, stream)   
+    #Deletes Node and any edges pointing to it
+    newList = [node for node in nodeList if node["meta"]["node"] != nodeName]
+    if len(newList) != len(nodeList):
+        for node in newList:
+            edges = node["node"].get("edges") or []
+            node["node"]["edges"] = [edge for edge in edges if edge.get("node") != nodeName]
+        writeYaml(filename, newList)
 
 
 #Adding Path Data in the Yaml File
@@ -81,15 +89,18 @@ def addPath(filename):
     nodeList = readYaml(filename)
     nodeName1 = input("Enter start WayPoint: \n")
     nodeName2 = input("Enter end WayPoint: \n")
-    newPath = copy.deepcopy(nodeList[1]["node"]["edges"][0])
+    names = {node["meta"]["node"] for node in nodeList}
+    if nodeName1 not in names or nodeName2 not in names:
+        return
+    newPath = _make_edge_template(nodeList)
     newPath["edge_id"] = nodeName1 + "_" + nodeName2
-    newPath["node"] = nodeName1
+    newPath["node"] = nodeName2
 
     for index in range(len(nodeList)):
         if nodeName1 == nodeList[index]["meta"]["node"]:
-            nodeList[index]["node"]["edges"].append(newPath)
-            stream = open(filename, 'w')   
-            yaml.dump(nodeList, stream)   
+            nodeList[index]["node"].setdefault("edges", []).append(newPath)
+            writeYaml(filename, nodeList)
+            break
             #how to access a specific path print(nodeList[1]["node"]["edges"][0]["edge_id"])
 
 #Deleting Existing Node
@@ -99,22 +110,26 @@ def deletePath(filename):
      nodeName1 = input("Enter start node of path: \n")
      nodeName2 = input("Enter end node of path: \n")
      searchPath = nodeName1 + "_" + nodeName2      
-     for i in range(len(nodeList)):     
-        for j in range(len(nodeList[i]["node"]["edges"])):
-            if nodeList[i]["node"]["edges"][j]["edge_id"] == searchPath:
-                print(i, j, "\n", nodeList[i]["node"]["edges"][j])
-                del(nodeList[i]["node"]["edges"][j])
-                stream = open(filename, 'w')   
-                yaml.dump(nodeList, stream)  
+     removed = False
+     for i in range(len(nodeList)):
+        edges = nodeList[i]["node"].get("edges") or []
+        filtered = [edge for edge in edges if edge.get("edge_id") != searchPath]
+        if len(filtered) != len(edges):
+            removed = True
+            nodeList[i]["node"]["edges"] = filtered
+     if removed:
+        writeYaml(filename, nodeList)
 
 
 def pathNums(filename):
     nodeList = readYaml(filename)
     paths = []
     for i in range(len(nodeList)):     
-        for j in range(len(nodeList[i]["node"]["edges"])):
-            path = nodeList[i]["node"]["edges"][j]["edge_id"]
-            paths.append([[path[:path.index("_")]], [path[path.index("_")+1:]]])
+        source = nodeList[i]["meta"]["node"]
+        for edge in nodeList[i]["node"].get("edges") or []:
+            dest = edge.get("node")
+            if dest:
+                paths.append([[source], [dest]])
     return paths
 
 def printPaths(filename):
@@ -130,14 +145,16 @@ def addNode(filename):
     print("to make new node, enter x and y")
     while True:
         try:
-            newX = int(input("enter new x value: \n"))
-            newY = int (input("enter new y value: \n"))
+            newX = float(input("enter new x value: \n"))
+            newY = float(input("enter new y value: \n"))
             break
-        except:
-            print("Please enter a integer values to add a new node!")
+        except ValueError:
+            print("Please enter numeric values to add a new node!")
 
     #Gets File, Takes a Node to be Used as a Template for our New Node
     nodeList = readYaml(filename)
+    if not nodeList:
+        return
     newNode = copy.deepcopy(nodeList[0])
     #Calls next number in sequence of nodes to define this new one
     newNumber = nodeNumber(filename)
@@ -147,6 +164,7 @@ def addNode(filename):
     newNode["node"]["name"] = "WayPoint"+str(newNumber)
     newNode["node"]["pose"]["position"]["x"] = newX
     newNode["node"]["pose"]["position"]["y"] = newY
+    newNode["node"]["edges"] = []
     #For testing the new node and the old one are different in the way you want
     print("\nNew Node:\n")
     print(newNode)   
@@ -155,8 +173,7 @@ def addNode(filename):
     
     #Appends new node to rest of the file then dumps into file
     nodeList.append(newNode)
-    stream = open(filename, 'w')   
-    yaml.dump(nodeList, stream)   
+    writeYaml(filename, nodeList)
 
 def showMap(filename, imagename, ORIGIN, SCALE, scale):
     points = nodeCoords(filename)
@@ -165,8 +182,9 @@ def showMap(filename, imagename, ORIGIN, SCALE, scale):
     root = Tk()      
     canvas = Canvas(root, width=width/SCALE, height = height/SCALE)
     canvas.pack()      
-    image2=im.resize((int(width/SCALE),int(height/SCALE)),PILImage.ANTIALIAS)
+    image2=im.resize((max(1,int(width/SCALE)),max(1,int(height/SCALE))),PILImage.Resampling.LANCZOS)
     riseholme2=ImageTk.PhotoImage(image2)
+    canvas.image = riseholme2
     canvas.create_image(0,0, anchor=NW, image=riseholme2) 
 
     paths = pathNums(filename)
@@ -187,7 +205,7 @@ def showMap(filename, imagename, ORIGIN, SCALE, scale):
                 draw_line(pointACoords, pointBCoords, scale, ORIGIN, SCALE, width, height, canvas)
 
     for point in points:
-        draw_point(point[0], point[1], scale, point[2][8:], ORIGIN, SCALE, width, height, canvas)
+        draw_point(point[0], point[1], scale, point[2].removeprefix("WayPoint"), ORIGIN, SCALE, width, height, canvas)
 
     mainloop()  
 
@@ -231,7 +249,7 @@ def switch(TMAP, YAML, PGM):
                     if i == 8:
                         showMap(TMAP, PGM, ORIGIN, SCALE, scale)
                 break
-            except:
+            except ValueError:
                 print("Please make sure you enter a number between 1 and 9! \n")
 
 def cli_input():
@@ -258,7 +276,8 @@ def cli_input():
         break
     switch(TMAP,YAML,PGM)
 
-cli_input()
+if __name__ == "__main__":
+    cli_input()
 #Initial function
 
 #Uncomment the function you wish to call

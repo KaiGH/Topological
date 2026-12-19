@@ -1,29 +1,30 @@
 import sys
 
 def main():
-    print("""
+    while True:
+        print("""
     1.Run CLI - Command Line Interface
     2.Run GUI - Graphical User Interface
     3.Help - Display Help Documentation
     4.Exit - Quit Application
     """)
-    key = input("Selection: ")
-    if key == '1':
-        print("\nCLI Launched")
-        from CLI import switch
-    elif key == '2':
-        print("\nGUI Launched")
-        from GUI import app
-    elif key == '3':
-        print("\nHelp Documentation:")
-        print(help())
-    elif key == '4':
-        print("\nGoodbye") 
-        sys.exit()
-        key = None
-    else:
-        print("\nNot Valid Choice Try again")
-    main()
+        key = input("Selection: ")
+        if key == '1':
+            print("\nCLI Launched")
+            from CLI import cli_input
+            cli_input()
+        elif key == '2':
+            print("\nGUI Launched")
+            from GUI import run as run_gui
+            run_gui()
+        elif key == '3':
+            print("\nHelp Documentation:")
+            print(help())
+        elif key == '4':
+            print("\nGoodbye") 
+            sys.exit()
+        else:
+            print("\nNot Valid Choice Try again")
 
 def help():
     return("""
