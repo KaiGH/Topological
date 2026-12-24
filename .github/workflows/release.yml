@@ -117,24 +117,27 @@ jobs:
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-
+ 
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
-
+ 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
             TAG="v$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
           fi
+ 
           gh release create "${TAG}" release-assets/* \
+            --repo "${GH_REPO}" \
             --target "${GITHUB_SHA}" \
             --generate-notes \
             --title "${TAG}"
