@@ -12,6 +12,11 @@ This application is designed for editing existing topological map files in the f
  
  This is a cross-platform Python application. Pre-packaged versions are available from the 'Releases' section on GitHub.
 
+## Example
+Sample files are included in `example/riseholme/` (`riseholme.yaml`, `riseholme.tmap`, and `riseholme.pgm`).
+
+![Topological Map Editor showing the Riseholme example map](example/riseholme_screenshot.png)
+
 ## Project Objectives
  * Create a graphical editor for topological maps
  * Work with existing files (tmap, yaml, pgm)
