@@ -27,6 +27,7 @@ jobs:
         run: |
           mkdir -p public/example/riseholme
           cp -r web/* public/
+          cp example/riseholme_screenshot.png public/preview.png
           cp example/riseholme/riseholme.yaml example/riseholme/riseholme.tmap example/riseholme/riseholme.pgm example/riseholme/COPYING public/example/riseholme/
 
       - name: Setup Pages
