@@ -273,6 +273,39 @@ button.danger:hover:not(:disabled) {
   margin: 4px 0 0 0;
 }
 
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+.footer-links a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  text-decoration: underline;
+}
+
+.footer-disclaimer {
+  margin: 0;
+  font-size: 9px;
+  color: var(--muted);
+  opacity: 0.85;
+}
+
 .canvas-pane {
   flex: 1;
   position: relative;
