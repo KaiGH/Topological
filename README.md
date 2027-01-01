@@ -17,6 +17,11 @@ Sample files are included in `example/riseholme/` (`riseholme.yaml`, `riseholme.
 
 ![Topological Map Editor showing the Riseholme example map](example/riseholme_screenshot.png)
 
+## Web Version
+A browser-based version is available in `web/` and published via GitHub Pages. Everything runs locally in your browser (`.yaml`, `.tmap`, and `.pgm` files are never uploaded).
+
+![Topological Map Editor web version showing the Riseholme example map](example/web_screenshot.png)
+
 ## Project Objectives
  * Create a graphical editor for topological maps
  * Work with existing files (tmap, yaml, pgm)
