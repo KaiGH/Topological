@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Topological Map Editor — Online ROS Map Generator &amp; Viewer</title>
+  <meta name="description" content="Free browser-based ROS topological map editor and generator for robotics. Open, visualize, edit, and export .tmap, .yaml, and .pgm occupancy grid maps locally with no upload required." />
+  <meta name="keywords" content="ROS, topological map, topological map editor, topological map generator, robotics, tmap, yaml, pgm, occupancy grid, waypoint editor, navigation, autonomous robots" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="canonical" href="https://kaitaylor.xyz/Topological/" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='18' font-weight='700' fill='white'%3ET%3C/text%3E%3C/svg%3E" />
+
+  <!-- Open Graph / Social Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://kaitaylor.xyz/Topological/" />
+  <meta property="og:title" content="Topological Map Editor — Online ROS Map Generator &amp; Viewer" />
+  <meta property="og:description" content="Edit and generate ROS topological maps (.tmap, .yaml, .pgm) directly in your browser. Interactive waypoint and edge editor for robotics navigation." />
+  <meta property="og:image" content="https://kaitaylor.xyz/Topological/preview.png" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Topological Map Editor — Online ROS Map Generator &amp; Viewer" />
+  <meta name="twitter:description" content="Edit and generate ROS topological maps (.tmap, .yaml, .pgm) directly in your browser. Interactive waypoint and edge editor for robotics navigation." />
+  <meta name="twitter:image" content="https://kaitaylor.xyz/Topological/preview.png" />
+
+  <!-- Structured Data -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Topological Map Editor",
+      "url": "https://kaitaylor.xyz/Topological/",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Any (Web Browser)",
+      "description": "Free browser-based ROS topological map editor and generator for robotics. Open, visualize, edit, and export .tmap, .yaml, and .pgm occupancy grid maps locally.",
+      "keywords": "ROS, topological map, topological map editor, topological map generator, robotics, tmap, yaml, pgm, waypoint editor, navigation",
+      "license": "https://opensource.org/licenses/MIT",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "codeRepository": "https://github.com/KaiGH/Topological"
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">T</div>
+        <div>
+          <h1>Topological Map Editor</h1>
+          <div class="stats" id="map-stats">No map loaded</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-load-example" class="primary">Load Riseholme Example</button>
+        <label class="file-btn" id="lbl-yaml">
+          <span>YAML</span>
+          <input type="file" id="input-yaml" accept=".yaml,.yml" />
+        </label>
+        <label class="file-btn" id="lbl-tmap">
+          <span>TMAP</span>
+          <input type="file" id="input-tmap" accept=".tmap,.yaml,.yml" />
+        </label>
+        <label class="file-btn" id="lbl-pgm">
+          <span>PGM</span>
+          <input type="file" id="input-pgm" accept=".pgm" />
+        </label>
+        <button id="btn-undo" disabled title="Undo (Ctrl/Cmd+Z)">Undo</button>
+        <button id="btn-export" disabled>Download .tmap</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <section class="card">
+          <h2>Canvas Tool</h2>
+          <div class="tool-grid">
+            <button class="tool-btn span-2 active" data-tool="select">Select / Move / Pan</button>
+            <button class="tool-btn" data-tool="add-node">Add Node</button>
+            <button class="tool-btn" data-tool="delete-node">Delete Node</button>
+            <button class="tool-btn" data-tool="add-path">Add Path</button>
+            <button class="tool-btn" data-tool="delete-path">Delete Path</button>
+          </div>
+          <p class="hint" id="tool-hint">Drag nodes to move them, drag canvas to pan, scroll to zoom.</p>
+        </section>
+
+        <section class="card">
+          <h2>Node Parameters</h2>
+          <div class="field">
+            <label for="node-name">Node Name</label>
+            <input type="text" id="node-name" placeholder="e.g. WayPoint1" />
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label for="node-x">X Coordinate</label>
+              <input type="number" step="any" id="node-x" placeholder="0.0" />
+            </div>
+            <div class="field">
+              <label for="node-y">Y Coordinate</label>
+              <input type="number" step="any" id="node-y" placeholder="0.0" />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-add-node">Add</button>
+            <button id="btn-edit-node">Edit</button>
+            <button id="btn-delete-node" class="danger">Delete</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Path Parameters</h2>
+          <div class="field">
+            <label for="path-start">Start Node</label>
+            <input type="text" id="path-start" placeholder="e.g. WayPoint1" />
+          </div>
+          <div class="field">
+            <label for="path-end">Destination Node</label>
+            <input type="text" id="path-end" placeholder="e.g. WayPoint2" />
+          </div>
+          <div class="btn-row">
+            <button id="btn-add-path">Add Path</button>
+            <button id="btn-delete-path" class="danger">Delete Path</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>View</h2>
+          <div class="btn-row">
+            <button id="btn-zoom-out">-</button>
+            <button id="btn-fit">Fit Map</button>
+            <button id="btn-zoom-in">+</button>
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-labels" checked />
+            <span>Show node labels</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="chk-arrows" checked />
+            <span>Show edge arrows</span>
+          </label>
+        </section>
+
+        <footer class="sidebar-footer">
+          <div class="footer-buttons">
+            <a class="footer-btn" href="https://github.com/KaiGH/Topological" target="_blank" rel="noopener noreferrer">GitHub (Contribute)</a>
+            <a class="footer-btn" href="https://github.com/KaiGH/Topological/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">MIT License (Read First)</a>
+          </div>
+        </footer>
+      </aside>
+
+      <main class="canvas-pane">
+        <canvas id="map-canvas"></canvas>
+        <div class="empty-state" id="empty-state">
+          <h2>Open a ROS Topological Map</h2>
+          <p>
+            Select a <strong>.yaml</strong> metadata file, <strong>.tmap</strong> node graph,
+            and <strong>.pgm</strong> occupancy grid map — everything runs locally in your browser.
+          </p>
+          <button id="btn-empty-example" class="primary">Load Riseholme Example</button>
+        </div>
+        <footer class="statusbar">
+          <span id="status-coords">x: —, y: —</span>
+          <span id="status-zoom">Zoom: 100%</span>
+          <span id="status-hover">Ready</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="yaml.js"></script>
+  <script src="pgm.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
